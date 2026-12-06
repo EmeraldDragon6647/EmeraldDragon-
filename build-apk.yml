@@ -1,0 +1,59 @@
+name: Build Emerald Dragon Alpha APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare www and Capacitor Android project
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Emerald Dragon Tamerz Quest" "com.emeralddragon.tamerz" --web-dir="www"
+          npx cap add android
+          npx cap sync android
+
+      - name: Install Native Circular Bauble OverlayService & Permissions
+        run: |
+          PKG_DIR="android/app/src/main/java/com/emeralddragon/tamerz"
+          mkdir -p "$PKG_DIR"
+          cp native-android/OverlayService.kt "$PKG_DIR/OverlayService.kt"
+          cp native-android/OverlayPlugin.kt "$PKG_DIR/OverlayPlugin.kt"
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<application|<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <application|' "$MANIFEST"
+          sed -i 's|</application>|    <service android:name=".OverlayService" android:exported="false" />\n    </application>|' "$MANIFEST"
+
+      - name: Build Debug Alpha APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Emerald Dragon Alpha APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmeraldDragon-Alpha-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
